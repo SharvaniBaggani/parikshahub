@@ -1,0 +1,185 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SheetStatus {
+  RECEIVED
+  VALIDATING
+  READY_FOR_SCORING
+  SCORING
+  SCORED
+  REJECTED
+}
+
+enum ObjectionStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  UPHELD
+  REJECTED
+}
+
+enum ResultStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  SUPERSEDED
+}
+
+model AnswerSheet {
+  id              String      @id @default(uuid()) @db.Uuid
+  candidateId     String      @map("candidate_id") @db.Uuid
+  applicationId   String      @map("application_id") @db.Uuid
+  examShiftId     String      @map("exam_shift_id") @db.Uuid
+  storageKey      String      @map("storage_key")
+  checksum        String
+  status          SheetStatus @default(RECEIVED)
+  uploadedAt      DateTime    @default(now()) @map("uploaded_at")
+  scoredAt        DateTime?   @map("scored_at")
+  fileSize        Int?        @map("file_size")
+  scanMetadata    Json?       @map("scan_metadata")
+
+  scoringRecords  ScoringRecord[]
+
+  @@unique([examShiftId, candidateId])
+  @@unique([examShiftId, checksum])
+  @@index([status, uploadedAt])
+  @@map("answer_sheets")
+}
+
+model AnswerKey {
+  id              String   @id @default(uuid()) @db.Uuid
+  examShiftId     String   @map("exam_shift_id") @db.Uuid
+  version         Int
+  questions       Json
+  isFinal         Boolean  @default(false) @map("is_final")
+  lockedAt        DateTime? @map("locked_at")
+  scoringRules    Json?    @map("scoring_rules")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  scoringRecords  ScoringRecord[]
+
+  @@unique([examShiftId, version])
+  @@index([examShiftId, isFinal])
+  @@map("answer_keys")
+}
+
+model ScoringRecord {
+  id                    String      @id @default(uuid()) @db.Uuid
+  answerSheetId         String      @map("answer_sheet_id") @db.Uuid
+  answerKeyId           String      @map("answer_key_id") @db.Uuid
+  normalizationVersion  Int         @map("normalization_version")
+  rawScore              Decimal     @map("raw_score") @db.Decimal(10, 2)
+  normalizedScore       Decimal?    @map("normalized_score") @db.Decimal(10, 2)
+  questionBreakdown     Json        @map("question_breakdown")
+  scoredAt              DateTime    @default(now()) @map("scored_at")
+
+  answerSheet           AnswerSheet @relation(fields: [answerSheetId], references: [id])
+  answerKey             AnswerKey   @relation(fields: [answerKeyId], references: [id])
+
+  @@unique([answerSheetId, answerKeyId, normalizationVersion])
+  @@index([normalizedScore])
+  @@map("scoring_records")
+}
+
+model Objection {
+  id                String          @id @default(uuid()) @db.Uuid
+  candidateId       String          @map("candidate_id") @db.Uuid
+  applicationId     String          @map("application_id") @db.Uuid
+  questionNumber    Int             @map("question_number")
+  reason            String
+  evidenceKey       String?         @map("evidence_key")
+  status            ObjectionStatus @default(SUBMITTED)
+  refundPaymentId   String?         @unique @map("refund_payment_id") @db.Uuid
+  reviewedAt        DateTime?       @map("reviewed_at")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  resolution        String?
+
+  @@index([candidateId, status])
+  @@map("objections")
+}
+
+model ResultPublication {
+  id                    String       @id @default(uuid()) @db.Uuid
+  revision              Int
+  answerKeyVersion      Int          @map("answer_key_version")
+  normalizationVersion  Int          @map("normalization_version")
+  status                ResultStatus @default(DRAFT)
+  reason                String?
+  scheduledAt           DateTime?    @map("scheduled_at")
+  publishedAt           DateTime?    @map("published_at")
+  createdAt             DateTime     @default(now()) @map("created_at")
+
+  @@unique([revision])
+  @@index([status, scheduledAt])
+  @@map("result_publications")
+}
+
+model CandidateResult {
+  id                    String            @id @default(uuid()) @db.Uuid
+  publicationId         String            @map("publication_id") @db.Uuid
+  candidateId           String            @map("candidate_id") @db.Uuid
+  applicationId         String            @map("application_id") @db.Uuid
+  rawScore              Decimal           @map("raw_score") @db.Decimal(10, 2)
+  normalizedScore       Decimal            @map("normalized_score") @db.Decimal(10, 2)
+  wrongAnswers          Int               @default(0) @map("wrong_answers")
+  rank                  Int?
+  publishedAt           DateTime?          @map("published_at")
+
+  @@unique([publicationId, candidateId])
+  @@index([publicationId, rank])
+  @@map("candidate_results")
+}
+
+model AssessmentAudit {
+  id          String   @id @default(uuid()) @db.Uuid
+  candidateId String?  @map("candidate_id") @db.Uuid
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id") @db.Uuid
+  action      String
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  @@index([entityType, entityId, createdAt])
+  @@map("assessment_audits")
+}
+
+// Reliable event publishing: transactional outbox.
+model OutboxEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  eventId        String    @unique @db.Uuid
+  eventType      String
+  eventVersion   Int       @default(1)
+  aggregateType  String
+  aggregateId    String
+  payload        Json
+  occurredAt     DateTime  @default(now()) @db.Timestamptz(6)
+  publishedAt    DateTime? @db.Timestamptz(6)
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime? @db.Timestamptz(6)
+  lockedAt       DateTime? @db.Timestamptz(6)
+  lockedBy       String?
+  lastError      String?   @db.Text
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([publishedAt, nextAttemptAt, createdAt])
+  @@index([aggregateType, aggregateId, createdAt])
+  @@map("outbox_events")
+}
+
+// Reliable event consumption: duplicate-event protection.
+model InboxEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  consumerName String   @db.VarChar(150)
+  eventId      String   @db.Uuid
+  eventType    String   @db.VarChar(150)
+  processedAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([consumerName, eventId])
+  @@index([eventId])
+  @@map("inbox_events")
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@parikshahub/apps-application-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@parikshahub/events": "1.0.0",
+    "@parikshahub/shared": "1.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts", "start": "tsx src/server.ts", "build": "tsc --noEmit", "typecheck": "tsc --noEmit", "test": "vitest run", "migrate:status": "prisma migrate status --config prisma.config.ts", "migrate:deploy": "prisma migrate deploy --config prisma.config.ts"
+  }
+}

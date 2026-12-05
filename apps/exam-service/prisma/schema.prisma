@@ -1,0 +1,195 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ShiftStatus {
+  SCHEDULED
+  OPEN
+  FULL
+  COMPLETED
+  CANCELLED
+}
+
+enum AllocationStatus {
+  ALLOCATED
+  CANCELLED
+  REASSIGNED
+}
+
+enum AdmitCardStatus {
+  GENERATED
+  ISSUED
+  REVOKED
+  SUPERSEDED
+}
+
+model District {
+  id       String   @id @default(uuid()) @db.Uuid
+  name     String   @unique
+  code     String   @unique
+  centres  Centre[]
+  schedules ExamSchedule[]
+
+  @@map("districts")
+}
+
+model Centre {
+  id            String   @id @default(uuid()) @db.Uuid
+  districtId    String   @map("district_id") @db.Uuid
+  name          String
+  address       String
+  totalCapacity Int      @map("total_capacity")
+  isActive      Boolean  @default(true) @map("is_active")
+  accessibility Json? 
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  district      District @relation(fields: [districtId], references: [id])
+  shifts        ExamShift[]
+  audits        ExamAudit[]
+
+  @@index([districtId])
+  @@map("centres")
+}
+
+model ExamShift {
+  id             String      @id @default(uuid()) @db.Uuid
+  centreId       String      @map("centre_id") @db.Uuid
+  shiftNumber    Int         @map("shift_number")
+  examDate       DateTime    @map("exam_date") @db.Date
+  startTime      DateTime    @map("start_time")
+  endTime        DateTime    @map("end_time")
+  capacity       Int
+  allocatedSeats Int         @default(0) @map("allocated_seats")
+  status         ShiftStatus @default(SCHEDULED)
+
+  centre         Centre      @relation(fields: [centreId], references: [id])
+  allocations    SeatAllocation[]
+  schedule       ExamSchedule? @relation(fields: [scheduleId], references: [id])
+  scheduleId     String? @map("schedule_id") @db.Uuid
+
+  @@unique([centreId, examDate, shiftNumber])
+  @@index([examDate, status])
+  @@map("exam_shifts")
+}
+
+model SeatAllocation {
+  id                String           @id @default(uuid()) @db.Uuid
+  candidateId       String           @map("candidate_id") @db.Uuid
+  applicationId     String           @unique @map("application_id") @db.Uuid
+  examShiftId       String           @map("exam_shift_id") @db.Uuid
+  seatNumber        String           @map("seat_number")
+  status            AllocationStatus @default(ALLOCATED)
+  allocationVersion Int              @default(1) @map("allocation_version")
+  allocatedAt       DateTime         @default(now()) @map("allocated_at")
+
+  examShift         ExamShift        @relation(fields: [examShiftId], references: [id])
+  admitCards        AdmitCard[]
+  attendance        Attendance?
+
+  @@unique([examShiftId, seatNumber])
+  @@index([candidateId])
+  @@index([examShiftId, status])
+  @@map("seat_allocations")
+}
+
+model AdmitCard {
+  id           String          @id @default(uuid()) @db.Uuid
+  allocationId String          @map("allocation_id") @db.Uuid
+  version      Int
+  documentKey  String          @map("document_key")
+  qrTokenHash  String          @unique @map("qr_token_hash")
+  status       AdmitCardStatus @default(GENERATED)
+  issuedAt     DateTime?       @map("issued_at")
+  revokedAt    DateTime?       @map("revoked_at")
+  createdAt    DateTime        @default(now()) @map("created_at")
+
+  allocation   SeatAllocation  @relation(fields: [allocationId], references: [id])
+  attendance   Attendance[]
+
+  @@unique([allocationId, version])
+  @@index([status])
+  @@map("admit_cards")
+}
+
+model ExamSchedule {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  examCode    String   @unique @map("exam_code")
+  startDate   DateTime @map("start_date") @db.Date
+  endDate     DateTime @map("end_date") @db.Date
+  active      Boolean  @default(true)
+  districtId  String?  @map("district_id") @db.Uuid
+  district    District? @relation(fields: [districtId], references: [id])
+  shifts      ExamShift[]
+  createdAt   DateTime @default(now()) @map("created_at")
+  @@map("exam_schedules")
+}
+
+model Attendance {
+  id             String   @id @default(uuid()) @db.Uuid
+  allocationId   String   @unique @map("allocation_id") @db.Uuid
+  admitCardId    String   @map("admit_card_id") @db.Uuid
+  candidateId    String   @map("candidate_id") @db.Uuid
+  checkedInAt    DateTime @default(now()) @map("checked_in_at")
+  source         String   @default("ONLINE")
+  syncKey        String   @unique @map("sync_key")
+  correctedAt    DateTime? @map("corrected_at")
+  allocation     SeatAllocation @relation(fields: [allocationId], references: [id])
+  admitCard      AdmitCard @relation(fields: [admitCardId], references: [id])
+  @@index([candidateId])
+  @@map("attendance")
+}
+
+model ExamAudit {
+  id          String   @id @default(uuid()) @db.Uuid
+  centreId    String?  @map("centre_id") @db.Uuid
+  allocationId String? @map("allocation_id") @db.Uuid
+  candidateId String?  @map("candidate_id") @db.Uuid
+  action      String
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  centre      Centre? @relation(fields: [centreId], references: [id], onDelete: SetNull)
+  @@index([action, createdAt])
+  @@map("exam_audits")
+}
+
+// Reliable event publishing: transactional outbox.
+model OutboxEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  eventId        String    @unique @db.Uuid
+  eventType      String
+  eventVersion   Int       @default(1)
+  aggregateType  String
+  aggregateId    String
+  payload        Json
+  occurredAt     DateTime  @default(now()) @db.Timestamptz(6)
+  publishedAt    DateTime? @db.Timestamptz(6)
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime? @db.Timestamptz(6)
+  lockedAt       DateTime? @db.Timestamptz(6)
+  lockedBy       String?
+  lastError      String?   @db.Text
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([publishedAt, nextAttemptAt, createdAt])
+  @@index([aggregateType, aggregateId, createdAt])
+  @@map("outbox_events")
+}
+
+// Reliable event consumption: duplicate-event protection.
+model InboxEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  consumerName String   @db.VarChar(150)
+  eventId      String   @db.Uuid
+  eventType    String   @db.VarChar(150)
+  processedAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([consumerName, eventId])
+  @@index([eventId])
+  @@map("inbox_events")
+}

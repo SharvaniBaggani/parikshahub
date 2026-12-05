@@ -1,0 +1,164 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  PAYMENT_PENDING
+  PAYMENT_COMPLETED
+  WAIVED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  SUCCESS
+  FAILED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum PaymentType {
+  APPLICATION_FEE
+  OBJECTION_REFUND
+}
+
+model Candidate {
+  id             String        @id @default(uuid()) @db.Uuid
+  registrationNo String        @unique @map("registration_no")
+  fullName       String        @map("full_name")
+  email          String        @unique
+  phone          String
+  passwordHash   String        @map("password_hash")
+  dateOfBirth    DateTime      @map("date_of_birth") @db.Date
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  applications   Application[]
+  refreshTokens  RefreshToken[]
+  auditLogs      AuditLog[]
+
+  @@map("candidates")
+}
+
+model Application {
+  id            String            @id @default(uuid()) @db.Uuid
+  candidateId   String            @map("candidate_id") @db.Uuid
+  applicationNo String            @unique @map("application_no")
+  status        ApplicationStatus @default(DRAFT)
+  feeAmount     Decimal           @default(500) @map("fee_amount") @db.Decimal(10, 2)
+  feeWaived     Boolean           @default(false) @map("fee_waived")
+  waiverReason  String?           @map("waiver_reason")
+  submittedAt   DateTime?         @map("submitted_at")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  candidate     Candidate         @relation(fields: [candidateId], references: [id])
+  payments      Payment[]
+  waiverAudits  WaiverAudit[]
+
+  @@index([candidateId])
+  @@index([status])
+  @@map("applications")
+}
+
+model Payment {
+  id              String        @id @default(uuid()) @db.Uuid
+  applicationId   String        @map("application_id") @db.Uuid
+  type            PaymentType
+  status          PaymentStatus @default(INITIATED)
+  amount          Decimal       @db.Decimal(10, 2)
+  gatewayTxnId    String?       @unique @map("gateway_txn_id")
+  idempotencyKey  String        @unique @map("idempotency_key")
+  refundReference String?       @unique @map("refund_reference")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  application     Application   @relation(fields: [applicationId], references: [id])
+
+  @@index([applicationId, type])
+  @@index([status])
+  @@map("payments")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  candidateId String   @map("candidate_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  candidate  Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  @@index([candidateId, revokedAt])
+  @@map("refresh_tokens")
+}
+
+model WaiverAudit {
+  id            String   @id @default(uuid()) @db.Uuid
+  applicationId String   @map("application_id") @db.Uuid
+  candidateId   String   @map("candidate_id") @db.Uuid
+  reason        String
+  eligible      Boolean
+  createdAt     DateTime @default(now()) @map("created_at")
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  @@index([applicationId, createdAt])
+  @@map("waiver_audits")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  candidateId String?  @map("candidate_id") @db.Uuid
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  candidate   Candidate? @relation(fields: [candidateId], references: [id], onDelete: SetNull)
+  @@index([entityType, entityId, createdAt])
+  @@map("audit_logs")
+}
+
+// Reliable event publishing: transactional outbox.
+model OutboxEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  eventId        String    @unique @db.Uuid
+  eventType      String
+  eventVersion   Int       @default(1)
+  aggregateType  String
+  aggregateId    String
+  payload        Json
+  occurredAt     DateTime  @default(now()) @db.Timestamptz(6)
+  publishedAt    DateTime? @db.Timestamptz(6)
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime? @db.Timestamptz(6)
+  lockedAt       DateTime? @db.Timestamptz(6)
+  lockedBy       String?
+  lastError      String?   @db.Text
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([publishedAt, nextAttemptAt, createdAt])
+  @@index([aggregateType, aggregateId, createdAt])
+  @@map("outbox_events")
+}
+
+// Reliable event consumption: duplicate-event protection.
+model InboxEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  consumerName String   @db.VarChar(150)
+  eventId      String   @db.Uuid
+  eventType    String   @db.VarChar(150)
+  processedAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([consumerName, eventId])
+  @@index([eventId])
+  @@map("inbox_events")
+}

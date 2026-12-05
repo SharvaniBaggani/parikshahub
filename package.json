@@ -1,0 +1,59 @@
+{
+  "name": "parikshahub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reliable distributed examination management platform built for the Algohire Software Engineer take-home assessment.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "apps/*",
+    "workers/*",
+    "simulators/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n application,exam,assessment \"npm run dev --workspace=@parikshahub/apps-application-service\" \"npm run dev --workspace=@parikshahub/apps-exam-service\" \"npm run dev --workspace=@parikshahub/apps-assessment-service\"",
+    "build": "npm run build --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+    ,"typecheck:all": "npm run typecheck"
+    ,"verify:rabbitmq": "tsx scripts/verify-rabbitmq.ts"
+    ,"test:integration": "vitest run tests/integration/**/*.test.ts"
+    ,"benchmark:exam-allocation": "tsx scripts/benchmark-exam-allocation.ts"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.8",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "concurrently": "^10.1.0",
+    "prisma": "^7.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "amqplib": "^2.4.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "helmet": "^8.3.0",
+    "ioredis": "^6.1.1",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "effect": "3.22.1"
+  }
+}

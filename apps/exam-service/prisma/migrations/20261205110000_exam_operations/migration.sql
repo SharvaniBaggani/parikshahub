@@ -1,0 +1,16 @@
+ALTER TABLE "centres" ADD COLUMN "accessibility" JSONB;
+CREATE TABLE "exam_schedules" ("id" UUID NOT NULL, "name" TEXT NOT NULL, "exam_code" TEXT NOT NULL, "start_date" DATE NOT NULL, "end_date" DATE NOT NULL, "active" BOOLEAN NOT NULL DEFAULT true, "district_id" UUID, "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "exam_schedules_pkey" PRIMARY KEY ("id"));
+CREATE UNIQUE INDEX "exam_schedules_exam_code_key" ON "exam_schedules"("exam_code");
+ALTER TABLE "exam_shifts" ADD COLUMN "schedule_id" UUID;
+CREATE TABLE "attendance" ("id" UUID NOT NULL, "allocation_id" UUID NOT NULL, "admit_card_id" UUID NOT NULL, "candidate_id" UUID NOT NULL, "checked_in_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "source" TEXT NOT NULL DEFAULT 'ONLINE', "sync_key" TEXT NOT NULL, "corrected_at" TIMESTAMP(3), CONSTRAINT "attendance_pkey" PRIMARY KEY ("id"));
+CREATE UNIQUE INDEX "attendance_allocation_id_key" ON "attendance"("allocation_id");
+CREATE UNIQUE INDEX "attendance_sync_key_key" ON "attendance"("sync_key");
+CREATE INDEX "attendance_candidate_id_idx" ON "attendance"("candidate_id");
+CREATE TABLE "exam_audits" ("id" UUID NOT NULL, "centre_id" UUID, "allocation_id" UUID, "candidate_id" UUID, "action" TEXT NOT NULL, "metadata" JSONB, "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "exam_audits_pkey" PRIMARY KEY ("id"));
+CREATE INDEX "exam_audits_action_created_at_idx" ON "exam_audits"("action", "created_at");
+ALTER TABLE "exam_schedules" ADD CONSTRAINT "exam_schedules_district_id_fkey" FOREIGN KEY ("district_id") REFERENCES "districts"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "exam_shifts" ADD CONSTRAINT "exam_shifts_schedule_id_fkey" FOREIGN KEY ("schedule_id") REFERENCES "exam_schedules"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "attendance" ADD CONSTRAINT "attendance_allocation_id_fkey" FOREIGN KEY ("allocation_id") REFERENCES "seat_allocations"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "attendance" ADD CONSTRAINT "attendance_admit_card_id_fkey" FOREIGN KEY ("admit_card_id") REFERENCES "admit_cards"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "exam_audits" ADD CONSTRAINT "exam_audits_centre_id_fkey" FOREIGN KEY ("centre_id") REFERENCES "centres"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+CREATE UNIQUE INDEX "seat_allocations_one_active_candidate" ON "seat_allocations"("candidate_id") WHERE "status" = 'ALLOCATED';
