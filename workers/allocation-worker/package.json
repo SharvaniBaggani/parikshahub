@@ -2,5 +2,7 @@
   "name": "@parikshahub/workers-allocation-worker",
   "version": "1.0.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": { "start": "tsx src/index.ts", "dev": "tsx watch src/index.ts" },
+  "dependencies": { "@parikshahub/events": "1.0.0", "dotenv": "^18.0.10", "amqplib": "^2.4.3" }
 }

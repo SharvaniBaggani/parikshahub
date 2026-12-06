@@ -1,11 +1,8 @@
-<<<<<<< Updated upstream
 # ParikshaHub
 
 Reliable distributed examination management platform built for the Algohire Software Engineer take-home assessment.
 
 ParikshaHub provides candidate registration, examination applications, payments and fee waivers, centre and shift allocation, admit cards, attendance, answer-sheet processing, scoring, objections, refunds, merit lists and results.
-=======
-# ParikshaHub infrastructure
 
 This repository contains the infrastructure foundation for the three-service platform. Business features are intentionally outside this setup task.
 
@@ -45,4 +42,3 @@ The assessment service runs on port 4103. Candidates upload answer data with `PO
 ## Web application
 
 The React/Vite frontend is in `apps/web`. Copy the `VITE_*` API variables from `.env.example`, then run `npm run dev --workspace=@parikshahub/apps-web`. The candidate portal covers authentication, applications, allocation, admit cards, answer-sheet upload and results. The admin console covers connected centre and assessment operations. Build with `npm run build --workspace=@parikshahub/apps-web`.
->>>>>>> Stashed changes

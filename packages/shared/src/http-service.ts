@@ -1,4 +1,5 @@
 import express, { type Router } from 'express';
+import cors from 'cors';
 import type { Server } from 'node:http';
 
 export interface HttpServiceHealth {
@@ -37,6 +38,7 @@ export async function startHttpService(
   const app = express();
 
   app.disable('x-powered-by');
+  app.use(cors({ origin: true }));
   app.use(express.json({ limit: '1mb' }));
   app.use(health.router);
 

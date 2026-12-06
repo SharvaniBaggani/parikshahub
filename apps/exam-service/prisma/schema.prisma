@@ -41,11 +41,16 @@ model District {
 model Centre {
   id            String   @id @default(uuid()) @db.Uuid
   districtId    String   @map("district_id") @db.Uuid
+  code          String?  @unique
   name          String
   address       String
+  state         String?
+  contactName   String?  @map("contact_name")
+  contactPhone  String?  @map("contact_phone")
+  contactEmail  String?  @map("contact_email")
   totalCapacity Int      @map("total_capacity")
   isActive      Boolean  @default(true) @map("is_active")
-  accessibility Json? 
+  accessibility Json?
   createdAt     DateTime @default(now()) @map("created_at")
 
   district      District @relation(fields: [districtId], references: [id])

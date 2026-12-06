@@ -4,6 +4,8 @@ export {
   publishOutboxBatch,
 } from './reliability.js';
 export type { PrismaTransaction } from './reliability.js';
+export { ADMIN_ROLES, ROLE_PERMISSIONS, readAdminToken, requireAdmin } from './admin-auth.js';
+export type { AdminRole, AdminClaims } from './admin-auth.js';
 
 export type {
   NewOutboxEvent,
